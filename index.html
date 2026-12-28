@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Job application tracker</title>
+<meta name="claude:search" content="A job application tracker app. Add positions with their office, email and closing date, mark them submitted, record exam or interview updates, and see days left with the most urgent first. Dark blue header with counts that filter a list of applications; also a job hunt list or deadline tracker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#070f26);--ink:light-dark(#0b1f4b,#eef2ff);--soft:light-dark(#51607f,#a9b5d3);--line:light-dark(#d5dbe8,#24325a);--panel:light-dark(#fff,#0e1a3c);--hot:light-dark(#c70c53,#ff6fa5);--btn:light-dark(#0b1f4b,#eef2ff);--btnink:light-dark(#fff,#0b1f4b);--band:#0b1f4b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
+header,main{padding-inline:max(16px,calc((100vw - 1080px)/2))}
+header{background:var(--band);color:#fff;padding-block:28px 0}
+h1,h2,.n,#tabs b{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:700;line-height:1.05}
+h1{font-size:clamp(30px,5vw,42px);margin:0}
+.top{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center}
+#sum{margin:8px 0 22px;color:#d5def5;font-size:17px}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button,.f input,.f select,#q,.row select{min-height:44px;border-radius:8px}
+button{border:1px solid var(--line);background:transparent;padding:0 16px;font-weight:500}
+button.main{background:var(--btn);color:var(--btnink);border-color:var(--btn);font-weight:700}
+header button.main{background:#e0115f;border-color:#e0115f;color:#fff}
+:focus-visible{outline:3px solid #e0115f;outline-offset:2px}header :focus-visible{outline-color:#fff}
+#tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#tabs button{border:0;border-radius:8px 8px 0 0;color:#d5def5;padding:12px 8px;text-align:left;font-size:15px;line-height:1.25}
+#tabs b{display:block;font-size:32px;color:#fff;margin-bottom:4px}
+#tabs [aria-pressed=true]{background:var(--bg);color:var(--ink)}#tabs [aria-pressed=true] b{color:var(--ink)}
+main{padding-block:20px 100px}
+#q{width:100%;padding:0 14px;border:1px solid var(--line);background:var(--panel);font-size:16px}
+.row{display:grid;grid-template-columns:92px minmax(0,1fr) 216px;gap:18px;padding:20px 0;border-bottom:1px solid var(--line);align-items:center}
+.n{font-size:44px;display:block}.d{font-size:14px;color:var(--soft);line-height:1.3}
+.hot .n,.hot .d{color:var(--hot)}.hot .d{font-weight:700}
+h2{font-size:19px;line-height:1.25;margin:0 0 4px}
+.row p{margin:0;overflow-wrap:anywhere}.row p.d{margin-top:4px;font-size:15px}
+.mail{color:inherit}
+.act{display:grid;grid-template-columns:1fr 1fr;gap:8px}.act .w{grid-column:1/-1}.act button{padding:0 8px}
+.row select{border:1px solid var(--line);background:var(--panel);padding:0 8px;width:100%;font-size:16px}
+.empty{padding:56px 0;text-align:center;color:var(--soft)}.empty button{margin-top:14px;color:var(--ink)}
+#backup{margin-top:40px;color:var(--soft);font-size:15px}#backup p{margin:0 0 12px;max-width:60ch}#backup div{display:flex;flex-wrap:wrap;gap:8px}#backup button{color:var(--ink)}
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,calc(100vw - 24px));background:var(--panel);color:var(--ink);max-height:calc(100dvh - 24px)}
+dialog::backdrop{background:#070f26b3}
+form{padding:24px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+form h2{font-size:26px;grid-column:1/-1}.f{display:grid;gap:4px;font-size:15px;font-weight:500;grid-column:1/-1}.f.h{grid-column:auto}
+.f input,.f select,.f textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 12px;font-size:16px;font-weight:400}
+.end{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}#del{margin-right:auto;color:var(--hot)}
+#err{grid-column:1/-1;margin:0;color:var(--hot)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:#0b1f4b;color:#fff;border:1px solid #51607f;border-radius:10px;padding:8px 8px 8px 18px;display:flex;gap:12px;align-items:center;min-height:60px}
+#toast button{border-color:#8fa0c8}
+@media(max-width:680px){.row{grid-template-columns:68px minmax(0,1fr);gap:12px}.act{grid-column:1/-1}.n{font-size:34px}#tabs button{font-size:13px;padding:10px 6px}#tabs b{font-size:26px}form{padding:18px}}
+</style></head><body>
+<header><div class="top"><h1>Job applications</h1><button class="main" id="add">Add application</button></div>
+<p id="sum" role="status">Loading your applications…</p><nav id="tabs" aria-label="Filter applications"></nav></header>
+<main><input id="q" type="search" placeholder="Search title, office or notes" aria-label="Search applications"><div id="list"></div>
+<section id="backup" hidden><p>Your applications are saved only in this browser. Download a backup now and then, or use one to move them to another device.</p>
+<div><button id="export">Download backup</button><button id="import">Restore backup</button><input id="file" type="file" accept=".json,application/json" aria-label="Backup file" hidden></div></section></main>
+<dialog id="dlg" aria-labelledby="dt"><form id="form" novalidate><h2 id="dt">Add application</h2>
+<label class="f">Application title<input id="f-title" autocomplete="off"></label>
+<label class="f">Office<input id="f-office" autocomplete="off"></label>
+<label class="f">Where to send (email or address)<input id="f-email" autocomplete="off"></label>
+<label class="f h">Date closes<input id="f-closes" type="date"></label>
+<label class="f h">Date submitted<input id="f-submitted" type="date"></label>
+<label class="f">Latest update<select id="f-update"></select></label>
+<label class="f">Notes<textarea id="f-notes" rows="3"></textarea></label>
+<p id="err" role="alert" hidden></p>
+<div class="end"><button type="button" id="del">Delete</button><button type="button" id="cancel">Cancel</button><button class="main" id="save">Save</button></div></form></dialog>
+<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const KEYS=['title','office','email','closes','submitted','update','notes'];
+const UPDATES=['Exam scheduled','Interview scheduled','Requirements requested','Hired','Not selected','Withdrawn'],ENDED=['Hired','Not selected','Withdrawn'];
+const TABS=[['open','To submit'],['sent','Submitted'],['ended','Finished'],['all','All']];
+let db=null,items=[],loaded=false,fail='',tab='open',editing=null,timer,seenDay='';
+try{const t=localStorage.getItem('tab');if(TABS.some(x=>x[0]===t))tab=t}catch{}
+const today=()=>{const d=new Date();return[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+const num=s=>{const[y,m,d]=String(s).split('-').map(Number);return Date.UTC(y,m-1,d)/864e5};
+const fmt=s=>s?new Date(num(s)*864e5).toLocaleDateString('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric',year:'numeric'}):'';
+const left=a=>a.closes?num(a.closes)-num(today()):null;
+const missed=a=>!a.submitted&&!a.update&&left(a)!==null&&left(a)<0;
+const group=a=>ENDED.includes(a.update)||missed(a)?'ended':a.submitted||a.update?'sent':'open';
+const progress=a=>a.update||(a.submitted?'Submitted':missed(a)?'Closed, not submitted':'Not yet submitted');
+const opts=v=>['',...UPDATES].map(u=>`<option value="${u}"${u===(v||'')?' selected':''}>${u||'No update yet'}</option>`).join('');
+$('f-update').innerHTML=opts('');
+
+function side(a){
+  const n=left(a),g=group(a);
+  if(g!=='open')return`<div class="d"><b>${esc(progress(a))}</b></div>`;
+  if(n===null)return'<div class="d">No closing date</div>';
+  if(n===0)return'<div class="hot"><span class="n">0</span><span class="d">closes today</span></div>';
+  return`<div class="${n<=3?'hot':''}"><span class="n">${n}</span><span class="d">${n===1?'day left, closes tomorrow':'days left'}</span></div>`;
+}
+function row(a){
+  const id=esc(a.id),mail=/^[^\s@?&]+@[^\s@?&]+$/.test(a.email||'');
+  return`<article class="row">${side(a)}<div><h2>${esc(a.title)}</h2><p>${esc(a.office)}</p>
+  ${a.email?`<p>${mail?`<a class="mail" href="mailto:${esc(a.email)}">${esc(a.email)}</a>`:esc(a.email)}</p>`:''}
+  <p class="d">${[a.closes&&(missed(a)?'Closed ':'Closes ')+fmt(a.closes),a.submitted&&'Submitted '+fmt(a.submitted)].filter(Boolean).map(esc).join('. ')}</p>${a.notes?`<p class="d">${esc(a.notes)}</p>`:''}</div>
+  <div class="act">${group(a)==='open'||missed(a)?`<button class="main w" id="s-${id}" data-do="submit" data-id="${id}">Mark as submitted</button>`:`<select class="w" id="u-${id}" data-id="${id}" aria-label="Latest update for ${esc(a.title)}">${opts(a.update)}</select>`}
+  <button id="e-${id}" data-do="edit" data-id="${id}">Edit</button><button id="c-${id}" data-do="copy" data-id="${id}"${a.email?'':' disabled'}>${mail?'Copy email':'Copy address'}</button></div></article>`;
+}
+function draw(){
+  seenDay=today();
+  const count=k=>k==='all'?items.length:items.filter(a=>group(a)===k).length,focus=document.activeElement?.id;
+  $('tabs').innerHTML=TABS.map(([k,l])=>`<button id="t-${k}" data-tab="${k}" aria-pressed="${k===tab}"><b>${loaded?count(k):'–'}</b>${l}</button>`).join('');
+  const open=items.filter(a=>group(a)==='open'),soon=open.filter(a=>left(a)!==null&&left(a)<=1),next=open.filter(a=>a.closes).map(a=>a.closes).sort()[0];
+  $('sum').textContent=fail||(!loaded?'Loading your applications…':!items.length?'Nothing tracked yet.':!open.length?'Nothing left to submit.':soon.length?`${soon.length} ${soon.length>1?'close':'closes'} today or tomorrow.`:next?`Next deadline: ${fmt(next)}.`:'Add closing dates to see your next deadline.');
+  const q=$('q').value.trim().toLowerCase(),rank={open:0,sent:1,ended:2};
+  const show=items.filter(a=>(tab==='all'||group(a)===tab)&&(!q||KEYS.some(k=>String(a[k]||'').toLowerCase().includes(q))))
+    .sort((a,b)=>rank[group(a)]-rank[group(b)]||(group(a)==='open'?(a.closes||'9').localeCompare(b.closes||'9'):(b.submitted||b.closes||'').localeCompare(a.submitted||a.closes||''))||String(a.title).localeCompare(String(b.title)));
+  $('list').innerHTML=show.length?show.map(row).join(''):loaded?`<div class="empty">${q?'No application matches your search.':{open:'Nothing left to submit.',sent:'Applications you mark as submitted appear here.',ended:'Results and missed deadlines appear here.',all:'Add your first application to start.'}[tab]}</div>`:'';
+  $('add').disabled=!loaded;
+  if(focus&&focus!==document.activeElement?.id)$(focus)?.focus();
+}
+function toast(msg,undo){
+  clearTimeout(timer);const t=$('toast'),b=t.querySelector('button');t.querySelector('span').textContent=msg;
+  b.hidden=!undo;b.onclick=()=>{t.hidden=true;undo()};t.hidden=false;timer=setTimeout(()=>t.hidden=true,8000);
+}
+let chain=Promise.resolve();
+const write=fn=>{const p=chain.then(fn);chain=p.catch(()=>{});return p};
+const ref=id=>db.doc('applications/'+id);
+const clean=a=>Object.fromEntries(KEYS.map(k=>[k,a[k]||'']));
+async function change(id,patch,msg){
+  const a=items.find(x=>x.id===id);if(!a)return;
+  const back=Object.fromEntries(Object.keys(patch).map(k=>[k,a[k]||'']));
+  try{await write(()=>ref(id).update(patch));toast(msg,()=>change(id,back,'Change undone.'))}
+  catch{draw();toast('That did not save. Check your connection and try again.')}
+}
+function openForm(a,values){
+  editing=a?.id||null;const v=values||a||{};KEYS.forEach(k=>$('f-'+k).value=v[k]||'');
+  $('dt').textContent=editing?'Edit application':'Add application';$('del').hidden=!editing;$('err').hidden=true;$('save').disabled=false;
+  if(!$('dlg').open)$('dlg').showModal();
+}
+const values=()=>Object.fromEntries(KEYS.map(k=>[k,$('f-'+k).value.trim()]));
+const err=m=>{$('err').textContent=m;$('err').hidden=false};
+
+$('add').onclick=()=>openForm();
+$('cancel').onclick=()=>$('dlg').close();
+$('q').oninput=draw;
+$('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;try{localStorage.setItem('tab',tab)}catch{}draw()};
+$('list').onclick=async e=>{
+  const b=e.target.closest('[data-do]');if(!b)return;const a=items.find(x=>x.id===b.dataset.id);if(!a)return;
+  if(b.dataset.do==='edit')openForm(a);
+  if(b.dataset.do==='submit')change(a.id,{submitted:today()},'Marked as submitted today.');
+  if(b.dataset.do==='copy')try{await navigator.clipboard.writeText(a.email);toast('Copied '+a.email)}catch{toast('Copying is blocked here. Select the text instead.')}
+};
+$('list').onchange=e=>{const s=e.target.closest('select');if(s)change(s.dataset.id,{update:s.value},s.value?'Updated to '+s.value+'.':'Update cleared.')};
+$('form').onsubmit=async e=>{
+  e.preventDefault();const v=values();
+  if(!v.title){err('Add the application title.');$('f-title').focus();return}
+  if($('f-closes').validity.badInput||$('f-submitted').validity.badInput){err('Finish the date, or clear it.');return}
+  $('save').disabled=true;const id=editing;
+  try{
+    if(id){const old=clean(items.find(x=>x.id===id)||{}),p=Object.fromEntries(KEYS.filter(k=>v[k]!==old[k]).map(k=>[k,v[k]]));if(Object.keys(p).length)await write(()=>ref(id).update(p))}
+    else await write(()=>ref('a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)).set(v));
+    $('dlg').close();toast(id?'Changes saved.':'Application added.');
+  }catch{err('That did not save. Your entries are still here, so try again.')}
+  $('save').disabled=false;
+};
+$('del').onclick=async()=>{
+  const id=editing,a=items.find(x=>x.id===id);if(!a)return;const copy=clean(a);
+  try{await write(()=>ref(id).delete());$('dlg').close();toast('Application deleted.',()=>write(()=>ref(id).set(copy)).catch(()=>toast('Could not restore it. Try adding it again.')))}
+  catch{err('It was not deleted. Try again.')}
+};
+// Outside Claude there is no shared database, so keep the list in this browser.
+// Offers the same few calls the app makes on Claude's database.
+function browserStore(){
+  const NAME='job-tracker-applications',subs=[];
+  const read=()=>JSON.parse(localStorage.getItem(NAME)||'{}');
+  const tell=()=>{const all=read();subs.forEach(f=>f({docs:Object.entries(all).map(([id,d])=>({id,data:()=>d}))}))};
+  const save=all=>{localStorage.setItem(NAME,JSON.stringify(all));tell()};
+  addEventListener('storage',e=>{if(e.key===NAME||e.key===null)tell()});
+  return{
+    collection:()=>({onSnapshot(f){subs.push(f);tell()}}),
+    doc(path){const id=path.split('/')[1];return{
+      async set(d){save({...read(),[id]:d})},
+      async update(d){const all=read();if(!all[id])throw Error('missing');all[id]={...all[id],...d};save(all)},
+      async delete(){const all=read();delete all[id];save(all)}}},
+    addAll(rows){save({...read(),...rows})}
+  };
+}
+$('export').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify({applications:items.map(a=>({id:a.id,...clean(a)}))},null,2)],{type:'application/json'}));
+  const l=document.createElement('a');l.href=url;l.download='job-applications-backup-'+today()+'.json';l.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const rows={},list=JSON.parse(await f.text()).applications;
+    for(const x of list){
+      if(!/^[\w-]{1,64}$/.test(x?.id)||x.id==='__proto__'||!String(x.title||'').trim())continue;
+      const a=Object.fromEntries(KEYS.map(k=>[k,typeof x[k]==='string'?x[k]:'']));
+      for(const k of['closes','submitted'])if(!/^\d{4}-\d{2}-\d{2}$/.test(a[k]))a[k]='';
+      if(!UPDATES.includes(a.update))a.update='';
+      rows[x.id]=a;
+    }
+    const n=Object.keys(rows).length;if(!n)throw 0;
+    await write(async()=>db.addAll(rows));toast(`Restored ${n} application${n>1?'s':''}.`);
+  }catch{toast('That file could not be restored. Choose a backup made by this app.')}
+};
+const fresh=()=>{if(seenDay!==today())draw()};
+setInterval(fresh,60000);document.addEventListener('visibilitychange',fresh);
+
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({open:$('dlg').open,editing,v:values(),q:$('q').value}));
+const start=d=>{if(d?.q)$('q').value=d.q;if(d?.open)openForm(d.editing?{id:d.editing}:null,d.v);draw()};
+draw();
+if(hot?.ready)hot.ready(start);else start(hot?.data);
+const slow=setTimeout(()=>{if(!loaded){fail='Your applications are taking long to load. Check your connection, then reopen the app.';draw()}},10000);
+(async()=>{
+  try{
+    if(window.claude?.use)db=await window.claude.use('db');
+    else{db=browserStore();$('backup').hidden=false}
+    if(!db)throw 0;
+    db.collection('applications').onSnapshot(s=>{
+      if(s.metadata?.fromCache&&!s.docs.length)return;
+      clearTimeout(slow);fail='';loaded=true;items=s.docs.map(x=>({...x.data(),id:x.id}));draw();
+    },()=>{clearTimeout(slow);fail='Your applications could not be loaded. Reopen the app to try again.';draw()});
+  }catch{clearTimeout(slow);fail='Saved data is not available here. Open the app on claude.ai while signed in.';draw()}
+})();
+}
+</script></body></html>
