@@ -40,6 +40,7 @@ h2{font-size:19px;line-height:1.25;margin:0 0 4px}
 .act{display:grid;grid-template-columns:1fr 1fr;gap:8px}.act .w{grid-column:1/-1}.act button{padding:0 8px}
 .row select{border:1px solid var(--line);background:var(--panel);padding:0 8px;width:100%;font-size:16px}
 .empty{padding:56px 0;text-align:center;color:var(--soft)}.empty button{margin-top:14px;color:var(--ink)}
+#lock{max-width:460px;margin:24px auto;padding:0}#lock p{grid-column:1/-1;margin:0}#lockerr{color:var(--hot)}
 #backup{margin-top:40px;color:var(--soft);font-size:15px}#backup p{margin:0 0 12px;max-width:60ch}#backup div{display:flex;flex-wrap:wrap;gap:8px}#backup button{color:var(--ink)}
 dialog{border:0;border-radius:14px;padding:0;width:min(560px,calc(100vw - 24px));background:var(--panel);color:var(--ink);max-height:calc(100dvh - 24px)}
 dialog::backdrop{background:#070f26b3}
@@ -57,9 +58,11 @@ form h2{font-size:26px;grid-column:1/-1}.f{display:grid;gap:4px;font-size:15px;f
 </style></head><body>
 <header><div class="top"><h1>Job applications</h1><button class="main" id="add">Add application</button></div>
 <p id="sum" role="status">Loading your applications…</p><nav id="tabs" aria-label="Filter applications"></nav></header>
-<main><input id="q" type="search" placeholder="Search title, office or notes" aria-label="Search applications"><div id="list"></div>
-<section id="backup" hidden><p>Your applications are saved only in this browser. Download a backup now and then, or use one to move them to another device.</p>
-<div><button id="export">Download backup</button><button id="import">Restore backup</button><input id="file" type="file" accept=".json,application/json" aria-label="Backup file" hidden></div></section></main>
+<main><input id="q" type="search" placeholder="Search title, office or notes" aria-label="Search applications"><form id="lock" hidden><h2>Enter your passcode</h2><p id="lockmsg"></p>
+<label class="f">Passcode<input id="pass" type="password" autocomplete="current-password"></label><p id="lockerr" role="alert" hidden></p><div class="end"><button class="main" id="open">Open my list</button></div></form>
+<div id="list"></div>
+<section id="backup" hidden><p id="where">Your applications are saved only in this browser. Download a backup now and then, or use one to move them to another device.</p>
+<div><button id="export">Download backup</button><button id="import">Restore backup</button><input id="file" type="file" accept=".json,application/json" aria-label="Backup file" hidden><button id="signout" hidden>Lock on this device</button></div></section></main>
 <dialog id="dlg" aria-labelledby="dt"><form id="form" novalidate><h2 id="dt">Add application</h2>
 <p id="kept" hidden>These are the entries you had not saved yet.</p>
 <label class="f">Application title<input id="f-title" autocomplete="off"></label>
@@ -114,7 +117,7 @@ function draw(){
   const q=$('q').value.trim().toLowerCase(),rank={open:0,sent:1,ended:2};
   const show=items.filter(a=>(tab==='all'||group(a)===tab)&&(!q||KEYS.some(k=>String(a[k]||'').toLowerCase().includes(q))))
     .sort((a,b)=>rank[group(a)]-rank[group(b)]||(group(a)==='open'?(a.closes||'9').localeCompare(b.closes||'9'):(b.submitted||b.closes||'').localeCompare(a.submitted||a.closes||''))||String(a.title).localeCompare(String(b.title)));
-  $('list').innerHTML=show.length?show.map(row).join(''):loaded?`<div class="empty">${q?'No application matches your search.':{open:'Nothing left to submit.',sent:'Applications you mark as submitted appear here.',ended:'Results and missed deadlines appear here.',all:'Add your first application to start.'}[tab]}</div>`:'';
+  $('list').innerHTML=!loaded?'':show.length?show.map(row).join(''):loaded?`<div class="empty">${q?'No application matches your search.':{open:'Nothing left to submit.',sent:'Applications you mark as submitted appear here.',ended:'Results and missed deadlines appear here.',all:'Add your first application to start.'}[tab]}</div>`:'';
   $('add').disabled=!loaded;
   if(focus&&focus!==document.activeElement?.id)$(focus)?.focus();
 }
@@ -195,7 +198,60 @@ function browserStore(){
       async set(d){save({...read(),[id]:d})},
       async update(d){const all=read();if(!all[id])throw Error('missing');all[id]={...all[id],...d};save(all)},
       async delete(){const all=read();delete all[id];save(all)}}},
-    addAll(rows){save({...read(),...rows})}
+    addAll(rows){save({...read(),...rows})},
+    all:read
+  };
+}
+// On Vercel, api/data.mjs keeps one list for every device that has the passcode.
+// Answers null when online saving is not set up, so the app keeps using this browser.
+async function onlineStore(local){
+  if(!/^https?:$/.test(location.protocol))return null;
+  const PASS='job-tracker-passcode',CACHE='job-tracker-online-copy',JOINED='job-tracker-joined';
+  const get=k=>{try{return localStorage.getItem(k)}catch{return null}},put=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}};
+  let pass=get(PASS)||'',subs=[],last='',writes=0;
+  const call=async(body,code=pass)=>{
+    const r=await fetch('api/data',{method:body?'POST':'GET',headers:{authorization:'Bearer '+encodeURIComponent(code),...(body&&{'content-type':'application/json'})},body:body&&JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout?.(15000)});
+    const out=await r.json().catch(()=>({}));
+    if(!r.ok||!out.items)throw Object.assign(Error(out.error||'offline'),{status:r.status,setup:r.status===404||out.error==='setup'||r.ok});
+    return out.items;
+  };
+  const show=(all,note='')=>{
+    const now=JSON.stringify(all)+note;if(now===last)return;last=now;if(!note)put(CACHE,JSON.stringify(all));
+    subs.forEach(f=>f({note,docs:Object.entries(all).map(([id,d])=>({id,data:()=>d}))}));
+  };
+  const offline=()=>{let all={};try{all=JSON.parse(get(CACHE))||{}}catch{}show(all,'Your shared list cannot be reached. This is the last copy on this device, and changes will not save yet.')};
+  const join=async()=>{ // once per device: bring in what was typed here before
+    let all=await call();
+    if(!get(JOINED)){const mine=local.all();if(Object.keys(mine).length)all=await call({op:'merge',items:mine});put(JOINED,'1')}
+    return all;
+  };
+  const askPass=()=>new Promise(done=>{
+    clearTimeout(slow);loaded=false;last='';fail='Your list is locked.';draw();$('backup').hidden=$('q').hidden=true;$('lock').hidden=false;$('pass').value='';
+    $('lockmsg').textContent=!get(JOINED)&&Object.keys(local.all()).length?'What you typed on this device is safe. It joins your shared list when you enter the passcode.':'Use the passcode you set in Vercel. This device will remember it.';
+    $('lock').onsubmit=async e=>{
+      e.preventDefault();const code=$('pass').value.trim();if(!code)return;$('open').disabled=true;$('lockerr').hidden=true;
+      try{await call(null,code);pass=code;put(PASS,code);const all=await join();$('lock').hidden=true;$('backup').hidden=$('q').hidden=false;done(all)}
+      catch(x){$('lockerr').textContent=x.status===401?'That passcode is not right.':x.status===429?'Too many wrong tries. Wait 15 minutes, then try again.':'The list could not be reached. Check your connection and try again.';$('lockerr').hidden=false}
+      $('open').disabled=false;
+    };
+  });
+  let first;
+  try{first=await join()}
+  catch(x){if(x.status===401)first=await askPass();else if(!get(JOINED)&&(x.setup||!x.status||!pass))return null}
+  $('where').textContent='Your applications are saved online. Every device that has your passcode shows this same list.';$('signout').hidden=false;
+  $('signout').onclick=()=>{put(PASS,null);put(CACHE,null);location.reload()};
+  const send=async body=>{writes++;show(await call(body))};
+  let busy=false;
+  const refresh=async()=>{
+    if(busy||document.hidden)return;busy=true;const n=writes;
+    try{const all=await join();if(n===writes)show(all)}catch(x){if(x.status===401)show(await askPass());else offline()}
+    busy=false;
+  };
+  setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);addEventListener('online',refresh);
+  return{
+    collection:()=>({onSnapshot(f){subs.push(f);first?show(first):offline()}}),
+    doc(path){const id=path.split('/')[1];return{set:data=>send({op:'set',id,data}),update:data=>send({op:'update',id,data}),delete:()=>send({op:'delete',id})}},
+    addAll:items=>send({op:'replace',items})
   };
 }
 $('export').onclick=async()=>{
@@ -232,11 +288,11 @@ const slow=setTimeout(()=>{if(!loaded){fail='Your applications are taking long t
 (async()=>{
   try{
     if(window.claude?.use)db=await window.claude.use('db');
-    else{db=browserStore();$('backup').hidden=false}
+    else{const local=browserStore();db=await onlineStore(local)||local;$('backup').hidden=false}
     if(!db)throw 0;
     db.collection('applications').onSnapshot(s=>{
       if(s.metadata?.fromCache&&!s.docs.length)return;
-      const first=!loaded;clearTimeout(slow);fail='';loaded=true;items=s.docs.map(x=>({...x.data(),id:x.id}));draw();
+      const first=!loaded;clearTimeout(slow);fail=s.note||'';loaded=true;items=s.docs.map(x=>({...x.data(),id:x.id}));draw();
       const d=first&&!$('dlg').open&&getDraft();if(d?.v){const a=items.find(x=>x.id===d.editing);if(a||!d.editing)openForm(a);else dropDraft()}
     },()=>{clearTimeout(slow);fail='Your applications could not be loaded. Reopen the app to try again.';draw()});
   }catch{clearTimeout(slow);fail='Saved data is not available here. Open the app on claude.ai while signed in.';draw()}
