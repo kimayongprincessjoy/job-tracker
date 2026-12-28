@@ -2,6 +2,9 @@
 <html lang="en"><head><meta charset="utf-8"><title>Job application tracker</title>
 <meta name="claude:search" content="A job application tracker app. Add positions with their office, email and closing date, mark them submitted, record exam or interview updates, and see days left with the most urgent first. Dark blue header with counts that filter a list of applications; also a job hunt list or deadline tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1f4b">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Job tracker"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#070f26);--ink:light-dark(#0b1f4b,#eef2ff);--soft:light-dark(#51607f,#a9b5d3);--line:light-dark(#d5dbe8,#24325a);--panel:light-dark(#fff,#0e1a3c);--hot:light-dark(#c70c53,#ff6fa5);--btn:light-dark(#0b1f4b,#eef2ff);--btnink:light-dark(#fff,#0b1f4b);--band:#0b1f4b}
@@ -43,11 +46,14 @@ dialog::backdrop{background:#070f26b3}
 form{padding:24px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 form h2{font-size:26px;grid-column:1/-1}.f{display:grid;gap:4px;font-size:15px;font-weight:500;grid-column:1/-1}.f.h{grid-column:auto}
 .f input,.f select,.f textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 12px;font-size:16px;font-weight:400}
+.f input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}.f input::-webkit-date-and-time-value{text-align:left}
+#kept{grid-column:1/-1;margin:0;color:var(--soft);font-size:15px}
 .end{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}#del{margin-right:auto;color:var(--hot)}
 #err{grid-column:1/-1;margin:0;color:var(--hot)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:#0b1f4b;color:#fff;border:1px solid #51607f;border-radius:10px;padding:8px 8px 8px 18px;display:flex;gap:12px;align-items:center;min-height:60px}
 #toast button{border-color:#8fa0c8}
 @media(max-width:680px){.row{grid-template-columns:68px minmax(0,1fr);gap:12px}.act{grid-column:1/-1}.n{font-size:34px}#tabs button{font-size:13px;padding:10px 6px}#tabs b{font-size:26px}form{padding:18px}}
+@media(max-width:420px){.f.h{grid-column:1/-1}.top .main{width:100%}.end button{flex:1}#del{margin:0}}
 </style></head><body>
 <header><div class="top"><h1>Job applications</h1><button class="main" id="add">Add application</button></div>
 <p id="sum" role="status">Loading your applications…</p><nav id="tabs" aria-label="Filter applications"></nav></header>
@@ -55,6 +61,7 @@ form h2{font-size:26px;grid-column:1/-1}.f{display:grid;gap:4px;font-size:15px;f
 <section id="backup" hidden><p>Your applications are saved only in this browser. Download a backup now and then, or use one to move them to another device.</p>
 <div><button id="export">Download backup</button><button id="import">Restore backup</button><input id="file" type="file" accept=".json,application/json" aria-label="Backup file" hidden></div></section></main>
 <dialog id="dlg" aria-labelledby="dt"><form id="form" novalidate><h2 id="dt">Add application</h2>
+<p id="kept" hidden>These are the entries you had not saved yet.</p>
 <label class="f">Application title<input id="f-title" autocomplete="off"></label>
 <label class="f">Office<input id="f-office" autocomplete="off"></label>
 <label class="f">Where to send (email or address)<input id="f-email" autocomplete="off"></label>
@@ -125,7 +132,13 @@ async function change(id,patch,msg){
   try{await write(()=>ref(id).update(patch));toast(msg,()=>change(id,back,'Change undone.'))}
   catch{draw();toast('That did not save. Check your connection and try again.')}
 }
+// Unsaved form entries are kept in this browser until they are saved or cancelled.
+const DRAFT='job-tracker-draft';
+const getDraft=()=>{try{return JSON.parse(localStorage.getItem(DRAFT))}catch{return null}};
+const keepDraft=()=>{try{localStorage.setItem(DRAFT,JSON.stringify({editing,v:values()}))}catch{}};
+const dropDraft=()=>{try{localStorage.removeItem(DRAFT)}catch{}};
 function openForm(a,values){
+  const d=values?null:getDraft(),kept=!!d?.v&&(d.editing||null)===(a?.id||null);if(kept)values=d.v;$('kept').hidden=!kept;
   editing=a?.id||null;const v=values||a||{};KEYS.forEach(k=>$('f-'+k).value=v[k]||'');
   $('dt').textContent=editing?'Edit application':'Add application';$('del').hidden=!editing;$('err').hidden=true;$('save').disabled=false;
   if(!$('dlg').open)$('dlg').showModal();
@@ -134,7 +147,8 @@ const values=()=>Object.fromEntries(KEYS.map(k=>[k,$('f-'+k).value.trim()]));
 const err=m=>{$('err').textContent=m;$('err').hidden=false};
 
 $('add').onclick=()=>openForm();
-$('cancel').onclick=()=>$('dlg').close();
+$('cancel').onclick=()=>{dropDraft();$('dlg').close()};
+$('form').oninput=keepDraft;
 $('q').oninput=draw;
 $('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;try{localStorage.setItem('tab',tab)}catch{}draw()};
 $('list').onclick=async e=>{
@@ -152,22 +166,28 @@ $('form').onsubmit=async e=>{
   try{
     if(id){const old=clean(items.find(x=>x.id===id)||{}),p=Object.fromEntries(KEYS.filter(k=>v[k]!==old[k]).map(k=>[k,v[k]]));if(Object.keys(p).length)await write(()=>ref(id).update(p))}
     else await write(()=>ref('a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)).set(v));
-    $('dlg').close();toast(id?'Changes saved.':'Application added.');
+    dropDraft();$('dlg').close();toast(id?'Changes saved.':'Application added.');
   }catch{err('That did not save. Your entries are still here, so try again.')}
   $('save').disabled=false;
 };
 $('del').onclick=async()=>{
   const id=editing,a=items.find(x=>x.id===id);if(!a)return;const copy=clean(a);
-  try{await write(()=>ref(id).delete());$('dlg').close();toast('Application deleted.',()=>write(()=>ref(id).set(copy)).catch(()=>toast('Could not restore it. Try adding it again.')))}
+  try{await write(()=>ref(id).delete());dropDraft();$('dlg').close();toast('Application deleted.',()=>write(()=>ref(id).set(copy)).catch(()=>toast('Could not restore it. Try adding it again.')))}
   catch{err('It was not deleted. Try again.')}
 };
 // Outside Claude there is no shared database, so keep the list in this browser.
 // Offers the same few calls the app makes on Claude's database.
 function browserStore(){
-  const NAME='job-tracker-applications',subs=[];
-  const read=()=>JSON.parse(localStorage.getItem(NAME)||'{}');
+  // Keep these two names as they are: renaming them would hide what people have saved.
+  const NAME='job-tracker-applications',COPY=NAME+'-previous',subs=[];
+  const parse=k=>{try{const v=JSON.parse(localStorage.getItem(k));return v&&typeof v==='object'?v:null}catch{return null}};
+  const read=()=>parse(NAME)||parse(COPY)||{};
   const tell=()=>{const all=read();subs.forEach(f=>f({docs:Object.entries(all).map(([id,d])=>({id,data:()=>d}))}))};
-  const save=all=>{localStorage.setItem(NAME,JSON.stringify(all));tell()};
+  const save=all=>{
+    const now=parse(NAME);if(now)try{localStorage.setItem(COPY,JSON.stringify(now))}catch{}
+    localStorage.setItem(NAME,JSON.stringify(all));
+    navigator.storage?.persist?.().catch(()=>{}); // ask the browser not to clear this under low storage
+    tell()};
   addEventListener('storage',e=>{if(e.key===NAME||e.key===null)tell()});
   return{
     collection:()=>({onSnapshot(f){subs.push(f);tell()}}),
@@ -178,9 +198,11 @@ function browserStore(){
     addAll(rows){save({...read(),...rows})}
   };
 }
-$('export').onclick=()=>{
-  const url=URL.createObjectURL(new Blob([JSON.stringify({applications:items.map(a=>({id:a.id,...clean(a)}))},null,2)],{type:'application/json'}));
-  const l=document.createElement('a');l.href=url;l.download='job-applications-backup-'+today()+'.json';l.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+$('export').onclick=async()=>{
+  const name='job-applications-backup-'+today()+'.json',file=new File([JSON.stringify({applications:items.map(a=>({id:a.id,...clean(a)}))},null,2)],name,{type:'application/json'});
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]}))try{return await navigator.share({files:[file]})}catch(e){if(e.name==='AbortError')return}
+  const url=URL.createObjectURL(file);
+  const l=document.createElement('a');l.href=url;l.download=name;l.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
@@ -214,7 +236,8 @@ const slow=setTimeout(()=>{if(!loaded){fail='Your applications are taking long t
     if(!db)throw 0;
     db.collection('applications').onSnapshot(s=>{
       if(s.metadata?.fromCache&&!s.docs.length)return;
-      clearTimeout(slow);fail='';loaded=true;items=s.docs.map(x=>({...x.data(),id:x.id}));draw();
+      const first=!loaded;clearTimeout(slow);fail='';loaded=true;items=s.docs.map(x=>({...x.data(),id:x.id}));draw();
+      const d=first&&!$('dlg').open&&getDraft();if(d?.v){const a=items.find(x=>x.id===d.editing);if(a||!d.editing)openForm(a);else dropDraft()}
     },()=>{clearTimeout(slow);fail='Your applications could not be loaded. Reopen the app to try again.';draw()});
   }catch{clearTimeout(slow);fail='Saved data is not available here. Open the app on claude.ai while signed in.';draw()}
 })();
