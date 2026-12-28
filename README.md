@@ -17,7 +17,8 @@ Open the app's web address, then add it to the home screen: in Safari, tap **Sha
 
 ## Use it
 
-- **Add application** adds a position with its office, email and closing date.
+- **Add from a post** fills in applications from a link, a screenshot or pasted text. Check the closing date before you add them. Screenshots and text are read on your own device. Links need the online setup below, and sites that ask for a sign-in, such as Facebook, cannot be opened.
+- **Type it in** adds a position by hand.
 - **Mark as submitted** records today's date and moves the position to Submitted.
 - **Latest update** records an exam, an interview or a result.
 - **Edit** changes anything, including the date submitted. You can delete a position there too.

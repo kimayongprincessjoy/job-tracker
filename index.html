@@ -23,6 +23,10 @@ button,select{cursor:pointer}
 button,.f input,.f select,#q,.row select{min-height:44px;border-radius:8px}
 button{border:1px solid var(--line);background:transparent;padding:0 16px;font-weight:500}
 button.main{background:var(--btn);color:var(--btnink);border-color:var(--btn);font-weight:700}
+header #add{border-color:#8fa0c8;color:#fff}.adds{display:flex;gap:8px}
+#give,#found,#rmsg,#fnote{grid-column:1/-1;margin:0}#give{display:grid;gap:12px}.shot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;color:var(--soft);font-size:15px}
+.card{border-top:1px solid var(--line);padding:16px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card.off>:not(.use){display:none}.use{grid-column:1/-1;display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700}.use input{width:22px;height:22px;flex:none;accent-color:#e0115f}
+.card ul{grid-column:1/-1;margin:0;padding-left:20px;color:var(--hot);font-size:15px;font-weight:500}#fnote{padding-bottom:14px}.f input.look{border:2px solid var(--hot)}
 header button.main{background:#e0115f;border-color:#e0115f;color:#fff}
 :focus-visible{outline:3px solid #e0115f;outline-offset:2px}header :focus-visible{outline-color:#fff}
 #tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
@@ -54,9 +58,9 @@ form h2{font-size:26px;grid-column:1/-1}.f{display:grid;gap:4px;font-size:15px;f
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:#0b1f4b;color:#fff;border:1px solid #51607f;border-radius:10px;padding:8px 8px 8px 18px;display:flex;gap:12px;align-items:center;min-height:60px}
 #toast button{border-color:#8fa0c8}
 @media(max-width:680px){.row{grid-template-columns:68px minmax(0,1fr);gap:12px}.act{grid-column:1/-1}.n{font-size:34px}#tabs button{font-size:13px;padding:10px 6px}#tabs b{font-size:26px}form{padding:18px}}
-@media(max-width:420px){.f.h{grid-column:1/-1}.top .main{width:100%}.end button{flex:1}#del{margin:0}}
+@media(max-width:420px){.f.h{grid-column:1/-1}.adds{width:100%}.adds button{flex:1;padding:0 8px}.card .h{grid-column:1/-1}.end button{flex:1}#del{margin:0}}
 </style></head><body>
-<header><div class="top"><h1>Job applications</h1><button class="main" id="add">Add application</button></div>
+<header><div class="top"><h1>Job applications</h1><div class="adds"><button class="main" id="read">Add from a post</button><button id="add">Type it in</button></div></div>
 <p id="sum" role="status">Loading your applications…</p><nav id="tabs" aria-label="Filter applications"></nav></header>
 <main><input id="q" type="search" placeholder="Search title, office or notes" aria-label="Search applications"><form id="lock" hidden><h2>Enter your passcode</h2><p id="lockmsg"></p>
 <label class="f">Passcode<input id="pass" type="password" autocomplete="current-password"></label><p id="lockerr" role="alert" hidden></p><div class="end"><button class="main" id="open">Open my list</button></div></form>
@@ -74,7 +78,14 @@ form h2{font-size:26px;grid-column:1/-1}.f{display:grid;gap:4px;font-size:15px;f
 <label class="f">Notes<textarea id="f-notes" rows="3"></textarea></label>
 <p id="err" role="alert" hidden></p>
 <div class="end"><button type="button" id="del">Delete</button><button type="button" id="cancel">Cancel</button><button class="main" id="save">Save</button></div></form></dialog>
+<dialog id="rdlg" aria-labelledby="rt"><form id="rform" novalidate><h2 id="rt">Add from a job post</h2>
+<div id="give"><label class="f">Paste a link, or the text of the post<textarea id="r-text" rows="7"></textarea></label>
+<div class="shot"><button type="button" id="pick">Choose a screenshot</button><span>or paste one into the box above</span><input id="shot" type="file" accept="image/*" multiple aria-label="Screenshot of the job post" hidden></div></div>
+<div id="found" hidden><p id="fnote"></p><div id="cards"></div></div>
+<p id="rmsg" role="status" hidden></p>
+<div class="end"><button type="button" id="rback" hidden>Back</button><button type="button" id="rcancel">Cancel</button><button class="main" id="rgo">Read the post</button></div></form></dialog>
 <div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+<script src="reader.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
@@ -118,7 +129,7 @@ function draw(){
   const show=items.filter(a=>(tab==='all'||group(a)===tab)&&(!q||KEYS.some(k=>String(a[k]||'').toLowerCase().includes(q))))
     .sort((a,b)=>rank[group(a)]-rank[group(b)]||(group(a)==='open'?(a.closes||'9').localeCompare(b.closes||'9'):(b.submitted||b.closes||'').localeCompare(a.submitted||a.closes||''))||String(a.title).localeCompare(String(b.title)));
   $('list').innerHTML=!loaded?'':show.length?show.map(row).join(''):loaded?`<div class="empty">${q?'No application matches your search.':{open:'Nothing left to submit.',sent:'Applications you mark as submitted appear here.',ended:'Results and missed deadlines appear here.',all:'Add your first application to start.'}[tab]}</div>`:'';
-  $('add').disabled=!loaded;
+  $('add').disabled=$('read').disabled=!loaded;
   if(focus&&focus!==document.activeElement?.id)$(focus)?.focus();
 }
 function toast(msg,undo){
@@ -209,11 +220,11 @@ async function onlineStore(local){
   const PASS='job-tracker-passcode',CACHE='job-tracker-online-copy',JOINED='job-tracker-joined';
   const get=k=>{try{return localStorage.getItem(k)}catch{return null}},put=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}};
   let pass=get(PASS)||'',subs=[],last='',writes=0;
-  const call=async(body,code=pass)=>{
-    const r=await fetch('api/data',{method:body?'POST':'GET',headers:{authorization:'Bearer '+encodeURIComponent(code),...(body&&{'content-type':'application/json'})},body:body&&JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout?.(15000)});
+  const call=async(body,code=pass,path='api/data')=>{
+    const r=await fetch(path,{method:body?'POST':'GET',headers:{authorization:'Bearer '+encodeURIComponent(code),...(body&&{'content-type':'application/json'})},body:body&&JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout?.(15000)});
     const out=await r.json().catch(()=>({}));
-    if(!r.ok||!out.items)throw Object.assign(Error(out.error||'offline'),{status:r.status,setup:r.status===404||out.error==='setup'||r.ok});
-    return out.items;
+    if(!r.ok||!(out.items||out.text!=null))throw Object.assign(Error(out.error||'offline'),{status:r.status,setup:r.status===404||out.error==='setup'||r.ok});
+    return out.items||out;
   };
   const show=(all,note='')=>{
     const now=JSON.stringify(all)+note;if(now===last)return;last=now;if(!note)put(CACHE,JSON.stringify(all));
@@ -251,7 +262,8 @@ async function onlineStore(local){
   return{
     collection:()=>({onSnapshot(f){subs.push(f);first?show(first):offline()}}),
     doc(path){const id=path.split('/')[1];return{set:data=>send({op:'set',id,data}),update:data=>send({op:'update',id,data}),delete:()=>send({op:'delete',id})}},
-    addAll:items=>send({op:'replace',items})
+    addAll:items=>send({op:'replace',items}),
+    readLink:url=>call({url},pass,'api/link')
   };
 }
 $('export').onclick=async()=>{
@@ -275,6 +287,80 @@ $('file').onchange=async e=>{
     const n=Object.keys(rows).length;if(!n)throw 0;
     await write(async()=>db.addAll(rows));toast(`Restored ${n} application${n>1?'s':''}.`);
   }catch{toast('That file could not be restored. Choose a backup made by this app.')}
+};
+// Add from a post: a link is opened by api/link.mjs; a screenshot is read on this device.
+const OCR='https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js',PASTE='job-tracker-paste';
+const say=(m,bad)=>{$('rmsg').textContent=m;$('rmsg').hidden=!m;$('rmsg').style.color=bad?'var(--hot)':''};
+const savePaste=()=>{try{const v=$('r-text').value;v?localStorage.setItem(PASTE,v):localStorage.removeItem(PASTE)}catch{}};
+let cards=[],source='',job=0;
+const step=found=>{$('give').hidden=found;$('found').hidden=$('rback').hidden=!found;$('rgo').disabled=false;$('rgo').textContent=found?'Add':'Read the post';$('rt').textContent=found?'Check what was found':'Add from a job post'};
+const plain=e=>Object.assign(Error('plain'),{plain:e});
+async function picture(file){ // small screenshots are enlarged, dark ones are inverted: both read better
+  const img=await createImageBitmap(file).catch(()=>{throw plain('That picture could not be opened. Try a screenshot saved as PNG or JPG.')});
+  const k=Math.min(img.width<1400?2:1,3200/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+  const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+  const p=x.getImageData(0,0,c.width,c.height),d=p.data;let sum=0,n=0;for(let i=0;i<d.length;i+=400){sum+=d[i]*.3+d[i+1]*.59+d[i+2]*.11;n++}
+  const dark=sum/n<110;for(let i=0;i<d.length;i+=4){const g=d[i]*.3+d[i+1]*.59+d[i+2]*.11;d[i]=d[i+1]=d[i+2]=dark?255-g:g}
+  x.putImageData(p,0,0);return c;
+}
+async function readPictures(files,mine){
+  say('Getting ready to read the picture. The first time takes a little longer…');
+  if(!window.Tesseract)await new Promise((ok,no)=>{const s=document.createElement('script');s.src=OCR;s.onload=ok;s.onerror=()=>{s.remove();no(plain('The picture reader could not be downloaded. Check your connection, or paste the text instead.'))};document.head.append(s)});
+  const w=await Tesseract.createWorker('eng',1,{logger:m=>{if(mine===job&&m.status==='recognizing text')say(`Reading the picture… ${Math.round(m.progress*100)}%`)}});
+  try{let t='';for(const f of files)t+=(await w.recognize(await picture(f))).data.text+'\n';return t.replace(/\|/g,'I').replace(/([a-z]) 1\)/g,'$1 I)')}finally{w.terminate()}
+}
+async function readLink(url){
+  let host;try{host=new URL(url).hostname}catch{throw plain('That link does not look right. Copy it again, or paste the text of the post.')}
+  if(/(^|\.)(facebook|fb|instagram|messenger|tiktok)\.(com|watch|me)$/.test(host))throw plain('Facebook and similar sites do not let apps read their posts. Take a screenshot of the post, or copy its text and paste it here.');
+  if(!db.readLink)throw plain('Links work after the online list is switched on in Vercel. For now, paste the text of the post or choose a screenshot.');
+  say('Opening the link…');
+  try{return await db.readLink(url)}catch(x){throw plain(x.message==='pdf'?'That link is a PDF, which cannot be read yet. Take a screenshot of the page with the vacancy.':'That page could not be read. It may need a sign-in. Take a screenshot, or copy its text and paste it here.')}
+}
+const same=a=>items.some(b=>[a,b].map(x=>(x.title+'|'+x.closes).toLowerCase().replace(/[^a-z0-9|]/g,'')).reduce((p,q)=>p===q));
+function review(list,link){
+  if(!list.length)throw plain('No job was found there. Try a clearer screenshot, or paste the text.');
+  source=link||'';cards=list;
+  $('fnote').textContent=(list.length>1?`${list.length} positions found. `:'')+'Compare the closing date with the post before you add it.';
+  $('cards').innerHTML=list.map((a,i)=>{const dup=same(a),notes=[...(dup?['This is already in your list']:[]),...a.check];return`<div class="card${dup?' off':''}"><label class="use"><input type="checkbox" id="k-${i}"${dup?'':' checked'}><span>${esc(a.title||'Position '+(i+1))}</span></label>
+  ${notes.length?`<ul>${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
+  <label class="f">Application title<input id="k-${i}-title" value="${esc(a.title)}" autocomplete="off"></label><label class="f">Office<input id="k-${i}-office" value="${esc(a.office)}" autocomplete="off"></label>
+  <label class="f h">Where to send<input id="k-${i}-email" value="${esc(a.email)}" autocomplete="off"></label><label class="f h">Date closes<input id="k-${i}-closes" type="date" value="${esc(a.closes)}"${!a.closes||a.check.length?' class="look"':''}></label></div>`}).join('');
+  $('cards').querySelectorAll('.off ul').forEach(u=>u.style.display='block');
+  say('');step(true);$('rdlg').scrollTop=0;
+}
+async function readNow(files){
+  const mine=++job,typed=$('r-text').value.trim();if(!files&&!typed){say('Paste a link or some text, or choose a screenshot.',true);return}
+  $('rgo').disabled=true;
+  try{
+    let text=typed,link='',list=null;
+    if(files)text=await readPictures(files,mine);
+    else if(/^https?:\/\/\S+$/i.test(typed)){link=typed;const page=await readLink(typed);if(mine!==job)return;text=page.text;
+      if(page.postings.length)list=page.postings.map(p=>({email:'',office:'',closes:'',...p,check:p.closes?[]:['No closing date was found']}))}
+    if(mine!==job)return;
+    review(list||readPosting(text,today()),link);
+  }catch(x){if(mine!==job)return;say(x.plain||'The post could not be read. Try again, or paste the text instead.',true);$('rgo').disabled=false}
+}
+$('read').onclick=()=>{job++;step(false);say('');try{$('r-text').value=localStorage.getItem(PASTE)||''}catch{}$('rdlg').showModal();$('r-text').focus()};
+$('r-text').oninput=savePaste;
+$('r-text').onpaste=e=>{const f=[...e.clipboardData.files].filter(x=>x.type.startsWith('image/'));if(f.length){e.preventDefault();readNow(f)}};
+$('pick').onclick=()=>$('shot').click();
+$('shot').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)readNow(f)};
+$('rcancel').onclick=()=>$('rdlg').close();$('rdlg').onclose=()=>{job++};
+$('rback').onclick=()=>{say('');step(false)};
+$('cards').onchange=e=>{if(e.target.type==='checkbox')e.target.closest('.card').classList.toggle('off',!e.target.checked)};
+$('rform').onsubmit=async e=>{
+  e.preventDefault();if($('found').hidden)return readNow();
+  const rows={},stamp=Date.now().toString(36);
+  for(let i=0;i<cards.length;i++){
+    if(!$('k-'+i).checked)continue;const g=k=>$(`k-${i}-${k}`).value.trim();
+    if(!g('title')){say('Add a title for each position, or untick it.',true);$(`k-${i}-title`).focus();return}
+    if($(`k-${i}-closes`).validity.badInput){say('Finish the closing date, or clear it.',true);$(`k-${i}-closes`).focus();return}
+    rows['a'+stamp+i+Math.random().toString(36).slice(2,8)]={title:g('title'),office:g('office'),email:g('email'),closes:g('closes'),submitted:'',update:'',notes:source?'From '+source:''};
+  }
+  const n=Object.keys(rows).length;if(!n){say('Tick at least one position to add.',true);return}
+  $('rgo').disabled=true;
+  try{await write(async()=>db.addAll(rows));$('r-text').value='';savePaste();$('rdlg').close();toast(`Added ${n} application${n>1?'s':''}.`)}
+  catch{say('That did not save. What was found is still here, so try again.',true);$('rgo').disabled=false}
 };
 const fresh=()=>{if(seenDay!==today())draw()};
 setInterval(fresh,60000);document.addEventListener('visibilitychange',fresh);
